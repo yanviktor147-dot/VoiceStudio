@@ -1,0 +1,79 @@
+# Сборка установочного APK для форка.
+#
+# Зачем отдельный файл: workflow `mobile` собирает `assembleDebug` только чтобы
+# прогнать тесты и lint, и APK никуда не выкладывает. Workflow `mobile-release`
+# требует секреты подписи из защищённого окружения `mobile-release`, которых в
+# форке нет. Этот workflow собирает debug-APK (он подписан debug-ключом и
+# ставится на устройство) и отдаёт его артефактом.
+name: apk
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/apk.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: mobile/android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: SDK location
+        run: printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+
+      # Нативные рантаймы (mobile/native/pins.json) собираются закреплёнными NDK
+      # и CMake; Gradle запускает mobile/native/android/build.sh на preBuild.
+      - name: NDK and CMake
+        run: bash "$GITHUB_WORKSPACE/mobile/android/install-sdk-packages.sh"
+
+      - name: Cache native runtimes
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: mobile/native/android/build
+          key: android-native-${{ hashFiles('mobile/native/pins.json', 'mobile/native/android/**', '!mobile/native/android/build/**', 'mobile/native/mp3/**') }}
+
+      # Резолв зависимостей отдельным шагом: Maven Central отдаёт 429 общим
+      # IP раннеров, и скрипт умеет ретраить именно этот случай.
+      - name: Resolve dependencies (retry on rate limits)
+        run: bash scripts/resolve-dependencies.sh :app:prepareRobolectricSdk
+
+      - name: Assemble debug APK
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Show APK info
+        run: |
+          APK="$(ls app/build/outputs/apk/debug/*.apk | head -n 1)"
+          echo "APK: $APK"
+          ls -lh "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
+          "$APKSIGNER" verify --min-sdk-version 29 --verbose "$APK" | head -20 || true
+
+      - name: Upload APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: voicestudio-apk
+          path: mobile/android/app/build/outputs/apk/debug/*.apk
+          retention-days: 14
