@@ -61,6 +61,7 @@ _ALLOWED_FILES = {
     "backend/core/archetypes.py": "Voice archetype vocabulary.",
     "backend/core/describe_voice.py": "Voice-description vocabulary.",
     "mobile/android/features/src/main/kotlin/com/voicestudio/mobile/features/VoiceDescription.kt": "Port of backend/core/describe_voice.py: the same voice-design model vocabulary the engine accepts (Chinese tokens and pinyin dialect names), not UI copy.",
+    "mobile/contract/design.json": "Generated from electron/src/shared/utils/constants.js: the Chinese-dialect option tokens are model vocabulary the engine accepts; the UI shows a translated clone.dialect_<id> label.",
     "electron/src/shared/utils/constants.js": "Engine language constants.",
     "omnivoice/models/omnivoice.py": "Model language tokens.",
     "omnivoice/utils/duration.py": "CJK duration rules for character-based timing.",

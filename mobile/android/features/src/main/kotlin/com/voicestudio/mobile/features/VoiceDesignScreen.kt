@@ -63,10 +63,14 @@ private const val DESCRIPTION_LIMIT = 2000
             vm.phone.refresh()
             categories=withContext(Dispatchers.IO) {context.assets.open("design.json").bufferedReader().use {Json.decodeFromString<DesignCatalogue>(it.readText()).categories}}
             if(communityRecipe!=null&&traits.isEmpty()&&description.isEmpty()) {
-                // Рецепт из галереи несёт готовую инструкцию — показываем её как
-                // описание, чтобы пользователь видел и мог поправить источник.
-                description=communityRecipe.instruct.orEmpty()
-                applyDescription(description)
+                // Рецепт из галереи несёт готовую инструкцию. Как и на десктопе,
+                // раскладываем её по пикерам, а не показываем строкой: описание
+                // остаётся тем, что написал пользователь. Нераспознанные слова
+                // не теряем — показываем их в описании.
+                val tokens=communityRecipe.instruct.orEmpty().split(", ")
+                traits=HashMap(categories.mapNotNull {category->category.options.firstOrNull {it.token in tokens}?.let {category.id to it.token}}.toMap())
+                val known=categories.flatMap {it.options}.map {it.token}.toSet()
+                description=tokens.filter {it.isNotBlank()&&it !in known}.joinToString(", ")
             }
         } catch(e:CancellationException) {throw e} catch(e:Exception) {failure(e)}
     }
@@ -78,8 +82,13 @@ private const val DESCRIPTION_LIMIT = 2000
             ChoicePicker("mobile.books.restore_recipe",recipeID,listOf(Choice("",tr("common.not_set")))+phone.voices.filter {it.designInstruction!=null}.map {Choice(it.id,it.name)}) {id->
                 recipeID=id
                 phone.voices.firstOrNull {it.id==id}?.let {voice->
-                    description=voice.designInstruction.orEmpty()
-                    applyDescription(description)
+                    // То же правило, что для рецепта из галереи: инструкция
+                    // раскладывается по пикерам, а в описании остаются только
+                    // слова, которым места в пикерах не нашлось.
+                    val tokens=voice.designInstruction.orEmpty().split(", ")
+                    traits=HashMap(categories.mapNotNull {category->category.options.firstOrNull {it.token in tokens}?.let {category.id to it.token}}.toMap())
+                    val known=categories.flatMap {it.options}.map {it.token}.toSet()
+                    description=tokens.filter {it.isNotBlank()&&it !in known}.joinToString(", ")
                     sourceAttribution=voice.sourceAttribution?.let {HashMap(it)}
                     seed=voice.designSeed ?: 42L;script=voice.transcript;name=voice.name;take=null;saved=false
                     phone.models.firstOrNull {it.capability=="clone"&&it.repo==voice.modelRepo&&it.revision==voice.modelRevision}?.let {vm.preference {current->current.copy(phoneModels=current.phoneModels+("design" to it.id))}}
@@ -111,10 +120,10 @@ private const val DESCRIPTION_LIMIT = 2000
             Secondary("common.cancel") {work?.cancel()}
         } else Action("mobile.speak.generate",script.isNotBlank()&&script.length<=2000&&categories.isNotEmpty()&&item?.let {phone.canRun(it)}==true) {
             val failure=vm.failureHandler()
-            // Инструкция собирается из распознанных токенов в каноническом порядке —
+            // Инструкция собирается из распознанных токенов в порядке каталога —
             // ровно как instruct на десктопе, поэтому движок её принимает.
             val text=script
-            val instruction=VoiceDescription.CATEGORY_ORDER.mapNotNull {traits[it]}.filter {it.isNotEmpty()}.joinToString(", ")
+            val instruction=categories.mapNotNull {category->traits[category.id]}.filter {it.isNotEmpty()}.joinToString(", ")
             val selectedSeed=seed
             val producer=requireNotNull(item)
             take=null;saved=false;progress=0f

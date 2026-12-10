@@ -91,6 +91,114 @@
           "label": "clone.opt_whisper"
         }
       ]
+    },
+    {
+      "id": "EnglishAccent",
+      "label": "clone.cat_EnglishAccent",
+      "options": [
+        {
+          "token": "",
+          "label": "clone.opt_Auto"
+        },
+        {
+          "token": "american accent",
+          "label": "clone.opt_american_accent"
+        },
+        {
+          "token": "british accent",
+          "label": "clone.opt_british_accent"
+        },
+        {
+          "token": "australian accent",
+          "label": "clone.opt_australian_accent"
+        },
+        {
+          "token": "canadian accent",
+          "label": "clone.opt_canadian_accent"
+        },
+        {
+          "token": "indian accent",
+          "label": "clone.opt_indian_accent"
+        },
+        {
+          "token": "chinese accent",
+          "label": "clone.opt_chinese_accent"
+        },
+        {
+          "token": "korean accent",
+          "label": "clone.opt_korean_accent"
+        },
+        {
+          "token": "japanese accent",
+          "label": "clone.opt_japanese_accent"
+        },
+        {
+          "token": "portuguese accent",
+          "label": "clone.opt_portuguese_accent"
+        },
+        {
+          "token": "russian accent",
+          "label": "clone.opt_russian_accent"
+        }
+      ]
+    },
+    {
+      "id": "ChineseDialect",
+      "label": "clone.cat_ChineseDialect",
+      "options": [
+        {
+          "token": "",
+          "label": "clone.opt_Auto"
+        },
+        {
+          "token": "河南话",
+          "label": "clone.dialect_henan"
+        },
+        {
+          "token": "陕西话",
+          "label": "clone.dialect_shaanxi"
+        },
+        {
+          "token": "四川话",
+          "label": "clone.dialect_sichuan"
+        },
+        {
+          "token": "贵州话",
+          "label": "clone.dialect_guizhou"
+        },
+        {
+          "token": "云南话",
+          "label": "clone.dialect_yunnan"
+        },
+        {
+          "token": "桂林话",
+          "label": "clone.dialect_guilin"
+        },
+        {
+          "token": "济南话",
+          "label": "clone.dialect_jinan"
+        },
+        {
+          "token": "石家庄话",
+          "label": "clone.dialect_shijiazhuang"
+        },
+        {
+          "token": "甘肃话",
+          "label": "clone.dialect_gansu"
+        },
+        {
+          "token": "宁夏话",
+          "label": "clone.dialect_ningxia"
+        },
+        {
+          "token": "青岛话",
+          "label": "clone.dialect_qingdao"
+        },
+        {
+          "token": "东北话",
+          "label": "clone.dialect_dongbei"
+        }
+      ]
     }
   ]
 }
