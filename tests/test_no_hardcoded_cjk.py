@@ -60,6 +60,7 @@ _ALLOWED_FILES = {
     "backend/core/personalities.py": "Model prompt vocabulary.",
     "backend/core/archetypes.py": "Voice archetype vocabulary.",
     "backend/core/describe_voice.py": "Voice-description vocabulary.",
+    "mobile/android/features/src/main/kotlin/com/voicestudio/mobile/features/VoiceDescription.kt": "Port of backend/core/describe_voice.py: the same voice-design model vocabulary the engine accepts (Chinese tokens and pinyin dialect names), not UI copy.",
     "electron/src/shared/utils/constants.js": "Engine language constants.",
     "omnivoice/models/omnivoice.py": "Model language tokens.",
     "omnivoice/utils/duration.py": "CJK duration rules for character-based timing.",

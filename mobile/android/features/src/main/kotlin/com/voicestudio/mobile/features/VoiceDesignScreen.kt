@@ -22,6 +22,9 @@ import java.util.UUID
 @Serializable private data class DesignOption(val token: String,val label: String)
 private data class DesignedTake(val audio: LocalAudio,val text: String,val instruction: String,val seed: Long,val model: PhoneModel,val file: File)
 
+/** Максимальная длина описания голоса — как maxLength на десктопе. */
+private const val DESCRIPTION_LIMIT = 2000
+
 @Composable fun VoiceDesignScreen(vm: StudioViewModel,communityRecipe: GalleryEntry?=null) {
     val phone by vm.phone.state.collectAsState()
     val prefs by vm.preferences.collectAsState()
@@ -36,20 +39,34 @@ private data class DesignedTake(val audio: LocalAudio,val text: String,val instr
     var saved by remember {mutableStateOf(false)}
     var sourceAttribution by rememberSaveable {mutableStateOf(communityRecipe?.attribution?.let {HashMap(it)})}
     var recipeID by rememberSaveable {mutableStateOf("")}
-    var extraInstruction by rememberSaveable {mutableStateOf("")}
+    // Свободное описание голоса. На десктопе это поле ввода (clone.describe_label),
+    // и оно есть всегда; здесь оно тоже всегда видно, а не только когда пришло
+    // нераспознанное «хвостовое» значение из чужого рецепта.
+    var description by rememberSaveable {mutableStateOf("")}
+    // Слова, которые маппер не смог отнести ни к одной категории.
+    var unmatched by remember {mutableStateOf(emptyList<String>())}
     var work by remember {mutableStateOf<Job?>(null)}
     var progress by remember {mutableStateOf(0f)}
     val running=work?.isActive==true
     val item=phone.preferredModel(phone.models.filter {it.supportsDesign},vm.phone.ramBytes,prefs.phoneModels["design"])
+
+    /** Применить описание: категории заполняются тем, что распознал маппер. */
+    fun applyDescription(text: String) {
+        val parsed=VoiceDescription.parse(text)
+        traits=HashMap(parsed.attrs.filterValues {it!="Auto"})
+        unmatched=parsed.unmatched
+    }
+
     LaunchedEffect(Unit) {
         val failure=vm.failureHandler()
         try {
             vm.phone.refresh()
             categories=withContext(Dispatchers.IO) {context.assets.open("design.json").bufferedReader().use {Json.decodeFromString<DesignCatalogue>(it.readText()).categories}}
-            if(communityRecipe!=null&&traits.isEmpty()&&extraInstruction.isEmpty()) {
-                val tokens=communityRecipe.instruct.orEmpty().split(", ")
-                traits=HashMap(categories.mapNotNull {category->category.options.firstOrNull {it.token in tokens}?.let {category.id to it.token}}.toMap())
-                val known=categories.flatMap {it.options}.map {it.token}.toSet();extraInstruction=tokens.filter {it !in known}.joinToString(", ")
+            if(communityRecipe!=null&&traits.isEmpty()&&description.isEmpty()) {
+                // Рецепт из галереи несёт готовую инструкцию — показываем её как
+                // описание, чтобы пользователь видел и мог поправить источник.
+                description=communityRecipe.instruct.orEmpty()
+                applyDescription(description)
             }
         } catch(e:CancellationException) {throw e} catch(e:Exception) {failure(e)}
     }
@@ -61,15 +78,24 @@ private data class DesignedTake(val audio: LocalAudio,val text: String,val instr
             ChoicePicker("mobile.books.restore_recipe",recipeID,listOf(Choice("",tr("common.not_set")))+phone.voices.filter {it.designInstruction!=null}.map {Choice(it.id,it.name)}) {id->
                 recipeID=id
                 phone.voices.firstOrNull {it.id==id}?.let {voice->
-                    val tokens=voice.designInstruction.orEmpty().split(", ")
-                    traits=HashMap(categories.mapNotNull {category->category.options.firstOrNull {it.token in tokens}?.let {category.id to it.token}}.toMap())
-                    val known=categories.flatMap {it.options}.map {it.token}.toSet();extraInstruction=tokens.filter {it !in known}.joinToString(", ")
+                    description=voice.designInstruction.orEmpty()
+                    applyDescription(description)
                     sourceAttribution=voice.sourceAttribution?.let {HashMap(it)}
                     seed=voice.designSeed ?: 42L;script=voice.transcript;name=voice.name;take=null;saved=false
                     phone.models.firstOrNull {it.capability=="clone"&&it.repo==voice.modelRepo&&it.revision==voice.modelRevision}?.let {vm.preference {current->current.copy(phoneModels=current.phoneModels+("design" to it.id))}}
                 }
             }
-            if(extraInstruction.isNotEmpty()) Field("clone.describe_label",extraInstruction,{extraInstruction=it},multiline=true)
+            // Описание голоса — свободный ввод, как на десктопе. Всегда на экране.
+            Field("clone.describe_label",description,{value->if(!running) {description=value.take(DESCRIPTION_LIMIT);applyDescription(description)}},multiline=true)
+            Text(
+                when {
+                    description.isBlank() -> tr("clone.describe_hint")
+                    unmatched.isNotEmpty() -> tr("clone.describe_unmatched",mapOf("items" to unmatched.joinToString(", ")))
+                    traits.isEmpty() -> tr("clone.describe_no_match")
+                    else -> tr("clone.describe_hint")
+                },
+                color=role("textMuted"),
+            )
             categories.forEach {category ->
                 ChoicePicker(category.label,traits[category.id].orEmpty(),category.options.map {Choice(it.token,tr(it.label))}) {traits=HashMap(traits+(category.id to it))}
             }
@@ -85,7 +111,11 @@ private data class DesignedTake(val audio: LocalAudio,val text: String,val instr
             Secondary("common.cancel") {work?.cancel()}
         } else Action("mobile.speak.generate",script.isNotBlank()&&script.length<=2000&&categories.isNotEmpty()&&item?.let {phone.canRun(it)}==true) {
             val failure=vm.failureHandler()
-            val text=script;val instruction=(categories.mapNotNull {traits[it.id]}.filter {it.isNotEmpty()}+listOf(extraInstruction).filter {it.isNotEmpty()}).joinToString(", ");val selectedSeed=seed
+            // Инструкция собирается из распознанных токенов в каноническом порядке —
+            // ровно как instruct на десктопе, поэтому движок её принимает.
+            val text=script
+            val instruction=VoiceDescription.CATEGORY_ORDER.mapNotNull {traits[it]}.filter {it.isNotEmpty()}.joinToString(", ")
+            val selectedSeed=seed
             val producer=requireNotNull(item)
             take=null;saved=false;progress=0f
             work=scope.launch {
