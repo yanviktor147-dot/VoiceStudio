@@ -1,9 +1,28 @@
 #include "control.h"
 #include "omnivoice.h"
+#include <fcntl.h>
 #include <memory>
+#include <unistd.h>
 #include <vector>
+
+// The OmniVoice engine maps the GGUF model via open()+mmap and closes the fd in
+// gf_close. Zygote-spawned app processes close fd 0 (stdin) on exec, so the
+// kernel hands that number to the model's open(). Later gf_close() runs
+// close(0) on a descriptor Android's fdsan tracks as unowned, aborting with
+// "attempted to close file descriptor 0" — observed on Lenovo/Snapdragon.
+// Occupying standard descriptors up front keeps every engine open() at >= 3.
+static void ensure_std_fds() {
+    int raw = open("/dev/null", O_RDONLY);
+    if (raw < 0) return;
+    for (int fd = 0; fd <= 2; ++fd) {
+        // dup2 keeps stdin/out/err valid even if one is already open elsewhere.
+        dup2(raw, fd);
+    }
+    if (raw > 2) close(raw);
+}
 extern "C" JNIEXPORT jint JNICALL Java_com_voicestudio_mobile_local_NativeBridge_omniAbi(JNIEnv*,jobject) {return OV_ABI_VERSION;}
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_voicestudio_mobile_local_NativeBridge_cloneAudio(JNIEnv* e,jobject,jstring model,jstring codec,jstring text,jstring refText,jfloatArray reference,jobject control) {
+    ensure_std_fds();
     Utf8 m(e,model),c(e,codec),t(e,text),r(e,refText); Control ctl(e,control);
     ov_log_set([](ov_log_level,const char*,void*){},nullptr);
     ov_init_params init{}; ov_init_default_params(&init); init.model_path=m.chars;init.codec_path=c.chars;init.use_fa=false;
@@ -21,6 +40,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_voicestudio_mobile_local_Nativ
 }
 
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_voicestudio_mobile_local_NativeBridge_designAudio(JNIEnv* e,jobject,jstring model,jstring codec,jstring text,jstring instruction,jlong seed,jobject control) {
+    ensure_std_fds();
     Utf8 m(e,model),c(e,codec),t(e,text),i(e,instruction); Control ctl(e,control);
     ov_log_set([](ov_log_level,const char*,void*){},nullptr);
     ov_init_params init{}; ov_init_default_params(&init);init.model_path=m.chars;init.codec_path=c.chars;init.use_fa=false;
